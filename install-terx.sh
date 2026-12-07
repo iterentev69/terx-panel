@@ -3,13 +3,14 @@ set -euo pipefail
 
 readonly repo=iterentev69/terx-panel
 readonly public_panel=true
-readonly version=0.5.4
+readonly version=0.6.3
 readonly tag="v$version"
-readonly fingerprint=33aae934bf6fc7c6e5f88012fc14fad3b7f5309baab69fbb86d994a611c3e02b
+readonly fingerprint=046f7dc34baed7e30bd5b0570580c794712db59f05869f13a4f71038dc4fde07
 
 fail() { printf 'TerX: %s\n' "$*" >&2; exit 1; }
 usage() {
-  printf '%s\n' 'Usage: install-terx.sh [--private] [panel | update-panel] [--domain NAME | --local]
+  printf '%s\n' 'Usage: install-terx.sh [--private] panel [--guided | --config FILE | --domain NAME | --local]
+       install-terx.sh [--private] update-panel [--domain NAME | --local]
        install-terx.sh [--private] node /path/to/node-input'
 }
 
@@ -19,13 +20,28 @@ case "${1:-}" in
   -h|--help) usage; exit 0 ;;
 esac
 role=${1:-panel}
+panel_input=
+guided=false
 case "$role" in
   panel|update-panel)
     if (( $# )); then shift; fi
     case "${1:-}" in
       '') (( $# == 0 )) || fail 'Invalid panel options' ;;
       --local) (( $# == 1 )) || fail 'Invalid panel options' ;;
-      --domain) [[ $# -eq 2 && -n $2 ]] || fail 'Specify a domain after --domain' ;;
+      --guided)
+        [[ $role == panel && $# -eq 1 ]] && $public_panel || fail '--guided is for a new public Panel installation'
+        [[ -t 0 ]] || fail 'Run the downloaded installer in an interactive SSH session'
+        guided=true
+        ;;
+      --domain)
+        [[ $# -eq 2 && -n $2 ]] || fail 'Specify a domain after --domain'
+        if $public_panel; then fail 'Use panel --config to configure the separate public origins'; fi
+        ;;
+      --config)
+        [[ $role == panel && $# -eq 2 && -f $2 ]] || fail '--config is for a new Panel installation'
+        panel_input=$(cd -- "$(dirname -- "$2")" && pwd -P)/$(basename -- "$2")
+        set -- --local
+        ;;
       *) usage; exit 2 ;;
     esac
     panel_options=("$@")
@@ -42,16 +58,16 @@ esac
 case "$(uname -m)" in
   x86_64)
     arch=amd64
-    expected_archive=95d16aa4cb8adab4bb9ba83794c515a43f2cb1afee0494097d82ffe27c38b1a7
+    expected_archive=30730eb1d25348c77e698b3b85a604607d2595e1f540db174bddf84fd73ad7db
     ;;
   aarch64)
     arch=arm64
-    expected_archive=4ad316e9a0cd44a5f4fcb4c9f409ab5cbd924144989a5c0dd648d7175da68888
+    expected_archive=a85a6b0312e72120673dfcdcaea47f9ef27163f9d1f05ee19b81b673f304fc3d
     ;;
   *) fail 'Unsupported CPU architecture' ;;
 esac
-readonly amd64_archive=95d16aa4cb8adab4bb9ba83794c515a43f2cb1afee0494097d82ffe27c38b1a7
-readonly arm64_archive=4ad316e9a0cd44a5f4fcb4c9f409ab5cbd924144989a5c0dd648d7175da68888
+readonly amd64_archive=30730eb1d25348c77e698b3b85a604607d2595e1f540db174bddf84fd73ad7db
+readonly arm64_archive=a85a6b0312e72120673dfcdcaea47f9ef27163f9d1f05ee19b81b673f304fc3d
 
 elevate=()
 if (( EUID != 0 )); then
@@ -67,6 +83,7 @@ package="terx-$version-linux-$arch"
 archive="$package.tar.gz"
 manifest="$package.manifest.json"
 other_assets=()
+if $public_panel; then other_assets+=("$archive.sig"); fi
 if ! $public_panel && [[ $role == panel || $role == update-panel ]]; then
   other=amd64
   if [[ $arch == amd64 ]]; then other=arm64; fi
@@ -91,10 +108,15 @@ fi
 (
   cd -- "$work"
   printf '%s  %s\n' "$expected_archive" "$archive" "$fingerprint" release.pub | sha256sum --strict -c -
+  if $public_panel; then
+    { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; cat release.pub; } > release-key.der
+    openssl pkeyutl -verify -pubin -inkey release-key.der -keyform DER \
+      -rawin -in "$archive" -sigfile "$archive.sig"
+  fi
   tar -xzf "$archive"
 )
 
-if (( ${#other_assets[@]} )); then
+if ! $public_panel && (( ${#other_assets[@]} )); then
   distribution=/var/lib/terx/node-dist/$version
   (
     cd -- "$work"
@@ -109,10 +131,21 @@ if (( ${#other_assets[@]} )); then
 fi
 
 if [[ $role == panel ]]; then
-  "${elevate[@]}" "$work/$package/install.sh" panel "$work/$manifest" "$work/release.pub" \
-    "$fingerprint" 127.0.0.1 "$work/$package/panel.env.example" "${panel_options[@]}"
-  systemctl is-active --quiet terx-panel
+  if $public_panel && [[ -x /opt/terx/panel/terx-panel ]]; then fail 'Panel is installed. Use update-panel'; fi
+  if $guided; then
+    "${elevate[@]}" "$work/$package/install-guided-panel.sh" "$work/$manifest" "$work/release.pub" "$fingerprint"
+  else
+    "${elevate[@]}" "$work/$package/install.sh" panel "$work/$manifest" "$work/release.pub" \
+      "$fingerprint" 127.0.0.1 "${panel_input:-$work/$package/panel.env.example}" "${panel_options[@]}"
+    systemctl is-active --quiet terx-panel
+  fi
 elif [[ $role == update-panel ]]; then
+  if $public_panel; then
+    status=$("${elevate[@]}" /opt/terx/panel/terx-panel release-check \
+      -manifest "$work/$manifest" -binary "$work/$package/terx-panel")
+    if [[ $status == current ]]; then printf '%s\n' 'TerX Panel already uses this release.'; exit; fi
+    [[ $status == candidate ]] || fail 'Panel release preflight did not approve this package'
+  fi
   "${elevate[@]}" bash "$work/$package/update-panel.sh" "$work/$manifest" "${panel_options[@]}"
 else
   "${elevate[@]}" "$work/$package/install.sh" node "$work/$manifest" "$work/release.pub" \
