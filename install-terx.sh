@@ -3,7 +3,7 @@ set -euo pipefail
 
 readonly repo=iterentev69/terx-panel
 readonly public_panel=true
-readonly version=0.6.3
+readonly version=0.6.4
 readonly tag="v$version"
 readonly fingerprint=046f7dc34baed7e30bd5b0570580c794712db59f05869f13a4f71038dc4fde07
 
@@ -58,16 +58,16 @@ esac
 case "$(uname -m)" in
   x86_64)
     arch=amd64
-    expected_archive=30730eb1d25348c77e698b3b85a604607d2595e1f540db174bddf84fd73ad7db
+    expected_archive=010596338812e880756f9607a9922cdd28f886c26d945b285d9e9cdd4a2b377a
     ;;
   aarch64)
     arch=arm64
-    expected_archive=a85a6b0312e72120673dfcdcaea47f9ef27163f9d1f05ee19b81b673f304fc3d
+    expected_archive=6271b6fd049c9adafc63e23be5314cb232514a421883233abfd85efff61ca6ae
     ;;
   *) fail 'Unsupported CPU architecture' ;;
 esac
-readonly amd64_archive=30730eb1d25348c77e698b3b85a604607d2595e1f540db174bddf84fd73ad7db
-readonly arm64_archive=a85a6b0312e72120673dfcdcaea47f9ef27163f9d1f05ee19b81b673f304fc3d
+readonly amd64_archive=010596338812e880756f9607a9922cdd28f886c26d945b285d9e9cdd4a2b377a
+readonly arm64_archive=6271b6fd049c9adafc63e23be5314cb232514a421883233abfd85efff61ca6ae
 
 elevate=()
 if (( EUID != 0 )); then
@@ -143,10 +143,12 @@ elif [[ $role == update-panel ]]; then
   if $public_panel; then
     status=$("${elevate[@]}" /opt/terx/panel/terx-panel release-check \
       -manifest "$work/$manifest" -binary "$work/$package/terx-panel")
-    if [[ $status == current ]]; then printf '%s\n' 'TerX Panel already uses this release.'; exit; fi
-    [[ $status == candidate ]] || fail 'Panel release preflight did not approve this package'
+    [[ $status == current || $status == candidate ]] || fail 'Panel release preflight did not approve this package'
   fi
   "${elevate[@]}" bash "$work/$package/update-panel.sh" "$work/$manifest" "${panel_options[@]}"
+  if $public_panel && [[ $status == current ]]; then
+    printf '%s\n' 'TerX Panel already uses this release.'
+  fi
 else
   "${elevate[@]}" "$work/$package/install.sh" node "$work/$manifest" "$work/release.pub" \
     "$fingerprint" "$inputs"
