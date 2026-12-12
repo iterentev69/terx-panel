@@ -3,7 +3,7 @@ set -euo pipefail
 
 readonly repo=iterentev69/terx-panel
 readonly public_panel=true
-readonly version=0.6.19
+readonly version=0.6.20
 readonly tag="v$version"
 readonly fingerprint=046f7dc34baed7e30bd5b0570580c794712db59f05869f13a4f71038dc4fde07
 
@@ -58,16 +58,16 @@ esac
 case "$(uname -m)" in
   x86_64)
     arch=amd64
-    expected_archive=27766724a0649c1897e76120617605b74c782393f79b60b3ee7304f4f5f4fb27
+    expected_archive=9c1e82d94776c992258aefc2af6c721453ac15bac6ada267a9c733e11f462fa5
     ;;
   aarch64)
     arch=arm64
-    expected_archive=930bce98c7a46a52a3ca14ec4a079d869b5f53bfab70074fd826f838e82bb3a3
+    expected_archive=a9ff6a4fce8ffd6faaf499469fdca327fa950333c9df21c4996d35168dd0a3f3
     ;;
   *) fail 'Unsupported CPU architecture' ;;
 esac
-readonly amd64_archive=27766724a0649c1897e76120617605b74c782393f79b60b3ee7304f4f5f4fb27
-readonly arm64_archive=930bce98c7a46a52a3ca14ec4a079d869b5f53bfab70074fd826f838e82bb3a3
+readonly amd64_archive=9c1e82d94776c992258aefc2af6c721453ac15bac6ada267a9c733e11f462fa5
+readonly arm64_archive=a9ff6a4fce8ffd6faaf499469fdca327fa950333c9df21c4996d35168dd0a3f3
 
 elevate=()
 if (( EUID != 0 )); then
