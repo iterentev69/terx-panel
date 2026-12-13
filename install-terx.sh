@@ -3,7 +3,7 @@ set -euo pipefail
 
 readonly repo=iterentev69/terx-panel
 readonly public_panel=true
-readonly version=0.6.22
+readonly version=0.7.0
 readonly tag="v$version"
 readonly fingerprint=046f7dc34baed7e30bd5b0570580c794712db59f05869f13a4f71038dc4fde07
 
@@ -15,6 +15,12 @@ usage() {
 }
 
 private=false
+if $public_panel && [[ $# -eq 0 ]]; then
+  [[ -t 0 ]] || fail 'Запустите установщик в интерактивном SSH-сеансе.'
+  printf '1 — установить Panel\n2 — обновить Panel\n'
+  read -r -p 'Выберите действие [1/2]: ' choice
+  case "$choice" in 1) set -- panel --guided ;; 2) set -- update-panel ;; *) usage; exit 2 ;; esac
+fi
 case "${1:-}" in
   --private) private=true; shift ;;
   -h|--help) usage; exit 0 ;;
@@ -58,16 +64,16 @@ esac
 case "$(uname -m)" in
   x86_64)
     arch=amd64
-    expected_archive=93be4f862d59cae32e8fd9beeaa98d3863a5e342092adc7d8737279e74362c7a
+    expected_archive=f03fe6b379f02f641ca211d5f29567eae13b432582bf67698a269ea05e9c25aa
     ;;
   aarch64)
     arch=arm64
-    expected_archive=bd7ffb72ebef38bb36fa7e8f5bda26bef6cf8f43b906dccd4d789c2a773d959a
+    expected_archive=f7331f51bbd91586cd50263a607391e70e0911da9286f89b998e9e59d7c81528
     ;;
   *) fail 'Unsupported CPU architecture' ;;
 esac
-readonly amd64_archive=93be4f862d59cae32e8fd9beeaa98d3863a5e342092adc7d8737279e74362c7a
-readonly arm64_archive=bd7ffb72ebef38bb36fa7e8f5bda26bef6cf8f43b906dccd4d789c2a773d959a
+readonly amd64_archive=f03fe6b379f02f641ca211d5f29567eae13b432582bf67698a269ea05e9c25aa
+readonly arm64_archive=f7331f51bbd91586cd50263a607391e70e0911da9286f89b998e9e59d7c81528
 
 elevate=()
 if (( EUID != 0 )); then
