@@ -1,6 +1,6 @@
 # TerX Panel
 
-Текущий выпуск — **0.7.7**. Установщик для Ubuntu 24.04 предлагает установку и обновление.
+Версионный выпуск для приёмки — **0.7.7**. Новый выпуск будет переведён в Latest после приёмки. Команды ниже используют канал Latest. Установщик для Ubuntu 24.04 предлагает установку и обновление.
 
 ```bash
 curl -fsSLo terx-panel-install.sh https://github.com/iterentev69/terx-panel/releases/latest/download/install-terx.sh && bash terx-panel-install.sh
